@@ -1,0 +1,13 @@
+.env
+secrets/
+!ansible/**/secrets.example.yml
+ansible/secrets.yml
+ansible/inventory.ini
+*.tfstate*
+*.tfvars
+!*.tfvars.example
+.terraform/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/

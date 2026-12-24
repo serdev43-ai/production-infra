@@ -1,0 +1,55 @@
+# Differences of the local stand from the server.
+services:
+  caddy:
+    ports: !override ["127.0.0.1:${STAND_PORT}:80"]
+    networks:
+      edge:
+        # On the server these names come from DNS.
+        aliases: [demo.localhost, leads.localhost, invoices.localhost, jobs.localhost, support.localhost, grafana.localhost]
+
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: http://grafana.localhost:${STAND_PORT}
+
+  # Plays the part of Telegram as well: http://telegram.localhost:8100
+  incidents:
+    environment:
+      STAND: "true"
+    networks: [edge, platform]
+
+  ops:
+    environment:
+      PUBLIC_PORT: ${STAND_PORT}
+
+  # Two versions of the demo application and one that is broken on purpose.
+  demo-image:
+    image: local/demo:1
+    build:
+      context: ./demo-app
+      tags: [local/demo:1, local/demo:2, local/demo:3-broken]
+    command: "true"
+    network_mode: none
+
+  # The first start deploys the demo in the same way as CI does on the server.
+  stand:
+    extends:
+      file: platform/compose.yml
+      service: ops
+    profiles: !reset []
+    build: !reset null
+    environment:
+      PUBLIC_PORT: ${STAND_PORT}
+    volumes:
+      - ./apps:/apps:ro
+      - ./secrets:/secrets:ro
+    entrypoint: ["sh", "-c", "test -f /state/demo.json || python /ops/ops.py deploy demo 1 && python /ops/ops.py backup demo"]
+    depends_on:
+      demo-image: { condition: service_completed_successfully }
+      ops-image: { condition: service_completed_successfully }
+      caddy: { condition: service_healthy }
+
+  ops-image:
+    image: production-infra-ops
+    build: ./ops
+    entrypoint: ["true"]
+    network_mode: none

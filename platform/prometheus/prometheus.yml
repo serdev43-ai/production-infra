@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/rules.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  # The server, containers and sites are pushed by Alloy.
+  - job_name: platform
+    static_configs:
+      - targets: ["prometheus:9090", "alertmanager:9093", "loki:3100", "alloy:12345", "grafana:3000", "incidents:8000"]
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: "(.+):.+"
+        target_label: service
+  - job_name: caddy
+    static_configs: [{ targets: ["caddy:9180"] }]
+    metric_relabel_configs:
+      # Requests are counted twice, once per handler. One is enough.
+      - source_labels: [__name__, handler]
+        regex: "caddy_http_.+;(subroute|encode|headers|metrics|static_response|rewrite|authentication)"
+        action: drop

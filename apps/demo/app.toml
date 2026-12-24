@@ -1,0 +1,9 @@
+# Only for the local stand.
+subdomain = "demo"
+upstream_port = 8000
+health = "/api/health"
+
+[[databases]]
+service = "db"
+user = "demo"
+names = ["demo"]

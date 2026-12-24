@@ -1,0 +1,41 @@
+x-app: &app
+  image: ${REGISTRY}/demo:${VERSION}
+  restart: unless-stopped
+  environment:
+    VERSION: ${VERSION}
+    DATABASE_URL: postgresql://demo:${DB_PASSWORD:-demo}@db:5432/demo
+  networks: [data]
+  mem_limit: 128m
+
+services:
+  setup:
+    <<: *app
+    profiles: [setup]
+    restart: "no"
+    command: python /app.py setup
+
+  web:
+    <<: *app
+    profiles: [web]
+    networks:
+      data:
+      edge:
+        aliases: ["${UPSTREAM}"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 2s
+      timeout: 4s
+      retries: 5
+
+  job:
+    <<: *app
+    profiles: [jobs]
+    command: python /app.py job
+
+networks:
+  data:
+    name: demo-data
+    external: true
+  edge:
+    name: edge
+    external: true

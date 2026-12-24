@@ -1,0 +1,43 @@
+# @NAMES@ are replaced by start.sh.
+global:
+  telegram_api_url: "@API@"
+
+templates: [/etc/alertmanager/telegram.tmpl]
+
+route:
+  receiver: "@RECEIVER@"
+  group_by: [app]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 4h
+  routes:
+    - matchers: [alertname="Heartbeat"]
+      receiver: "@HEARTBEAT_TO@"
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+
+# When the server itself has no memory or disk, the complaints of applications are only a consequence.
+inhibit_rules:
+  - source_matchers: [alertname=~"DiskAlmostFull|MemoryAlmostGone"]
+    target_matchers: [severity="warning", app!=""]
+  - source_matchers: [alertname="SiteDown"]
+    target_matchers: [alertname=~"ManyErrors|SlowAnswers"]
+    equal: [app]
+
+receivers:
+  - name: nobody
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /tmp/heartbeat
+        send_resolved: false
+  - name: telegram
+    # The alert itself goes straight to Telegram: it must arrive even if the explanation fails.
+    telegram_configs:
+      - bot_token_file: /tmp/token
+        chat_id: @CHAT@
+        parse_mode: HTML
+        message: '{{ template "message" . }}'
+    webhook_configs:
+      - url: http://incidents:8000/alerts
+        send_resolved: false

@@ -1,0 +1,10 @@
+# The local stand: the same platform as on the server, one demo application, no domain, no keys, no cost.
+#   docker compose up
+name: production-infra
+
+include:
+  - path:
+      - platform/compose.yml
+      - platform/stand.yml
+    project_directory: .
+    env_file: platform/stand.env

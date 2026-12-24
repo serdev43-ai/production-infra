@@ -1,0 +1,183 @@
+logging {
+  level = "warn"
+}
+
+// --- Metrics -----------------------------------------------------------------
+
+prometheus.exporter.unix "server" {
+  procfs_path = "/rootfs/proc"
+  sysfs_path  = "/rootfs/sys"
+  rootfs_path = "/rootfs"
+
+  set_collectors = ["cpu", "diskstats", "filesystem", "loadavg", "meminfo", "netdev", "textfile", "time", "uname", "vmstat"]
+
+  filesystem {
+    fs_types_exclude     = "^(autofs|binfmt_misc|cgroup2?|configfs|debugfs|devpts|devtmpfs|fuse.*|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|squashfs|sysfs|tracefs|tmpfs|erofs|virtiofs)$"
+    mount_points_exclude = "^/(dev|proc|sys|run|var/lib/docker/.+)($|/)"
+  }
+
+  // Written by "ops": versions and backups.
+  textfile {
+    directory = "/metrics"
+  }
+}
+
+prometheus.exporter.cadvisor "containers" {
+  docker_host                  = "unix:///var/run/docker.sock"
+  docker_only                  = true
+  store_container_labels       = false
+  allowlisted_container_labels = ["com.docker.compose.project", "com.docker.compose.service"]
+  enabled_metrics              = ["cpu", "memory", "network", "oom_event"]
+  storage_duration             = "1m"
+}
+
+// The list of sites is written by "ops deploy".
+discovery.file "sites" {
+  files            = ["/metrics/sites.json"]
+  refresh_interval = "15s"
+}
+
+discovery.relabel "sites" {
+  targets = discovery.file.sites.targets
+
+  rule {
+    source_labels = ["__address__"]
+    target_label  = "address"
+  }
+  rule {
+    source_labels = ["app"]
+    target_label  = "name"
+  }
+}
+
+prometheus.exporter.blackbox "sites" {
+  config  = "{ modules: { site: { prober: http, timeout: 10s, http: { follow_redirects: false, preferred_ip_protocol: ip4, valid_status_codes: [200] } } } }"
+  targets = discovery.relabel.sites.output
+
+  // Every target needs a module, and the file does not name one.
+  probe_timeout_offset = "0.5s"
+}
+
+discovery.relabel "probes" {
+  targets = prometheus.exporter.blackbox.sites.targets
+
+  rule {
+    target_label = "__param_module"
+    replacement  = "site"
+  }
+}
+
+prometheus.scrape "server" {
+  targets         = array.concat(prometheus.exporter.unix.server.targets, prometheus.exporter.cadvisor.containers.targets)
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.apps.receiver]
+}
+
+prometheus.scrape "sites" {
+  targets         = discovery.relabel.probes.output
+  scrape_interval = "15s"
+  scrape_timeout  = "12s"
+  forward_to      = [prometheus.relabel.apps.receiver]
+}
+
+// support-agent-blue / web -> app="support-agent", part="blue", service="web"
+prometheus.relabel "apps" {
+  forward_to = [prometheus.remote_write.local.receiver]
+
+  rule {
+    source_labels = ["container_label_com_docker_compose_project"]
+    regex         = "(.+)-(blue|green|jobs|data)"
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["container_label_com_docker_compose_project"]
+    regex         = "(.+)-(blue|green|jobs|data)"
+    target_label  = "part"
+    replacement   = "$2"
+  }
+  rule {
+    source_labels = ["container_label_com_docker_compose_project"]
+    regex         = "production-infra|platform"
+    target_label  = "app"
+    replacement   = "platform"
+  }
+  rule {
+    source_labels = ["container_label_com_docker_compose_service"]
+    regex         = "(.+)"
+    target_label  = "service"
+  }
+  // Containers that do not belong to this infrastructure.
+  rule {
+    source_labels = ["__name__", "app"]
+    regex         = "container_.+;"
+    action        = "drop"
+  }
+  rule {
+    regex  = "container_label_.+|id|image"
+    action = "labeldrop"
+  }
+}
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+// --- Logs --------------------------------------------------------------------
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "logs" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "(.+-(blue|green|jobs|data))|production-infra|platform"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "production-infra|platform"
+    target_label  = "app"
+    replacement   = "platform"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "(.+)-(blue|green|jobs|data)"
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.logs.output
+  forward_to    = [loki.process.logs.receiver]
+}
+
+loki.process "logs" {
+  forward_to = [loki.write.local.receiver]
+
+  // A traceback is one event, not thirty.
+  stage.multiline {
+    firstline     = "^\\S"
+    max_wait_time = "2s"
+    max_lines     = 100
+  }
+  stage.drop {
+    older_than = "24h"
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

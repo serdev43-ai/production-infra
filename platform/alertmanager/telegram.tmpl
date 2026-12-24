@@ -1,0 +1,5 @@
+{{ define "message" -}}
+{{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}🔴{{ else }}🟡{{ end }}{{ else }}🟢 Відновлено:{{ end }} <b>{{ or .CommonLabels.app "server" }}</b>
+{{ range .Alerts }}{{ .Annotations.summary }}
+{{ end }}
+{{- end }}

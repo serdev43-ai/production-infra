@@ -1,0 +1,186 @@
+# Everything that serves the applications: proxy, metrics, logs, alerts, backups.
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  # The only service open to the internet.
+  caddy:
+    <<: *defaults
+    image: caddy:2.11.9-alpine
+    container_name: caddy
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      SCHEME: ${SCHEME:-https}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      # Password hash of the closed panels: docker run --rm caddy:2-alpine caddy hash-password
+      PANEL_USER: ${PANEL_USER:-admin}
+      PANEL_PASSWORD_HASH: ${PANEL_PASSWORD_HASH:?}
+    volumes:
+      - ./platform/caddy:/etc/caddy:ro
+      - sites:/sites:ro
+      - caddy-data:/data
+    networks: [edge, platform]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:9180/metrics"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=8GB
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./platform/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    networks: [platform]
+    mem_limit: 768m
+
+  alertmanager:
+    <<: *defaults
+    image: prom/alertmanager:v0.35.1
+    # Alertmanager does not read variables, so the file is completed at the start.
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_API: ${TELEGRAM_API:-https://api.telegram.org}
+      # Address that expects a call every minute and raises the alarm when the whole server is silent.
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+    volumes:
+      - ./platform/alertmanager:/etc/alertmanager:ro
+      - alertmanager:/alertmanager
+    networks: [platform]
+    mem_limit: 128m
+
+  loki:
+    <<: *defaults
+    image: grafana/loki:3.7.9
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./platform/loki:/etc/loki:ro
+      - loki:/loki
+    networks: [platform]
+    mem_limit: 512m
+
+  # One agent for the server, containers, sites and logs.
+  alloy:
+    <<: *defaults
+    image: grafana/alloy:v1.23.0
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy --server.http.listen-addr=0.0.0.0:12345 --disable-reporting
+    volumes:
+      - ./platform/alloy:/etc/alloy:ro
+      - alloy:/var/lib/alloy
+      - metrics:/metrics:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    # "edge": it opens the sites like a visitor does.
+    networks: [edge, platform]
+    mem_limit: 384m
+
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:13.4.1-slim
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?}
+      GF_SERVER_ROOT_URL: ${SCHEME:-https}://grafana.${DOMAIN}
+      GF_SECURITY_COOKIE_SECURE: ${SECURE_COOKIE:-true}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/overview.json
+    volumes:
+      - ./platform/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./platform/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    networks: [edge, platform]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health || wget -qO- http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Reads the logs after an alert and explains them in Telegram. It cannot run commands.
+  incidents:
+    <<: *defaults
+    image: ${INCIDENTS_IMAGE:-production-infra-incidents}
+    build: ./incidents
+    environment:
+      LLM_DRIVER: ${LLM_DRIVER:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+      EXPLANATIONS_PER_HOUR: ${EXPLANATIONS_PER_HOUR:-10}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_API: ${TELEGRAM_API:-https://api.telegram.org}
+      LANGUAGE: ${INCIDENT_LANGUAGE:-uk}
+      TZ: ${TIMEZONE:-Europe/Kyiv}
+    networks: [platform]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  # docker compose run --rm ops status | deploy | rollback | backup | restore
+  ops:
+    profiles: [ops]
+    image: ${OPS_IMAGE:-production-infra-ops}
+    build: ./ops
+    environment: &ops-env
+      DOMAIN: ${DOMAIN}
+      SCHEME: ${SCHEME:-https}
+      PUBLIC_PORT: ${PUBLIC_PORT:-}
+      REGISTRY: ${REGISTRY:-local}
+      DRAIN_SECONDS: ${DRAIN_SECONDS:-10}
+      # Encrypted storage outside this server: s3:https://<endpoint>/<bucket>
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backups}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      RESTIC_CACHE_DIR: /state/restic-cache
+      AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_KEY:-}
+    volumes: &ops-volumes
+      - ./apps:/apps:ro
+      - ${SECRETS_DIR:-./secrets}:/secrets:ro
+      - state:/state
+      - sites:/sites
+      - metrics:/metrics
+      - backups:/backups
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [edge]
+
+volumes:
+  sites:
+    name: platform-sites
+  metrics:
+  state:
+  backups:
+  caddy-data:
+  prometheus:
+  alertmanager:
+  loki:
+  alloy:
+  grafana:
+
+networks:
+  # Public part of applications. The addresses are fixed: applications trust X-Forwarded-For only from here.
+  edge:
+    name: edge
+    ipam:
+      config: [{ subnet: 172.30.250.0/24 }]
+  platform:

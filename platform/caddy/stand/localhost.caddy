@@ -1,0 +1,3 @@
+http://telegram.localhost {
+	reverse_proxy incidents:8000
+}

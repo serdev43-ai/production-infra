@@ -1,0 +1,100 @@
+groups:
+  - name: sites
+    rules:
+      - record: app:requests:rate2m
+        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="reverse_proxy"}[2m]) * on (host) group_left (app) site_info)
+      - record: app:errors:rate2m
+        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="reverse_proxy",code=~"5.."}[2m]) * on (host) group_left (app) site_info)
+      - record: app:latency:p95
+        expr: histogram_quantile(0.95, sum by (app, le) (rate(caddy_http_request_duration_seconds_bucket{handler="reverse_proxy"}[5m]) * on (host) group_left (app) site_info))
+
+      - alert: SiteDown
+        expr: max by (app) (probe_success) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Сайт {{ $labels.app }} не відповідає понад хвилину"
+      - alert: ManyErrors
+        expr: app:errors:rate2m / app:requests:rate2m > 0.05 and app:errors:rate2m > 0.05
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.app }}: {{ $value | humanizePercentage }} запитів завершуються помилкою"
+      - alert: SlowAnswers
+        expr: app:latency:p95 > 3 and app:requests:rate2m > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.app }}: кожна двадцята відповідь довша за {{ $value | humanizeDuration }}"
+      - alert: CertificateExpires
+        expr: min by (app) (probe_ssl_earliest_cert_expiry) - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Сертифікат {{ $labels.app }} закінчується через {{ $value | humanizeDuration }}"
+
+  - name: containers
+    rules:
+      # Only parts that must always run. Colours come and go with every release.
+      - alert: ContainerGone
+        expr: |
+          max by (app, service) (container_last_seen{part=~"jobs|data",service!="setup"} offset 5m)
+          unless max by (app, service) (container_last_seen{part=~"jobs|data",service!="setup"} > time() - 60)
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.app }}: {{ $labels.service }} зупинився"
+      - alert: ContainerRestarts
+        expr: max by (app, service) (changes(container_start_time_seconds{service!="setup"}[15m])) > 3
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.app }}: {{ $labels.service }} постійно перезапускається"
+      - alert: OutOfMemory
+        expr: sum by (app, service) (increase(container_oom_events_total[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.app }}: {{ $labels.service }} не вистачило пам'яті"
+
+  - name: server
+    rules:
+      - alert: DiskAlmostFull
+        expr: max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) > 0.85
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Диск сервера заповнений на {{ $value | humanizePercentage }}"
+      - alert: MemoryAlmostGone
+        expr: max(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.93
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Пам'ять сервера зайнята на {{ $value | humanizePercentage }}"
+
+  - name: backups
+    rules:
+      - alert: BackupFailed
+        expr: max by (app) (backup_last_ok) == 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.app }}: резервна копія не створена або не пройшла перевірку відновлення"
+      - alert: BackupTooOld
+        expr: |
+          (time() - max by (app) (backup_last_success_timestamp_seconds) > 26 * 3600)
+          or (max by (app) (time() - app_deployed_timestamp_seconds > 26 * 3600) unless on (app) backup_last_success_timestamp_seconds)
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.app }}: немає свіжої резервної копії"
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringPartDown
+        expr: up{job=~"platform|caddy"} == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Не працює частина моніторингу: {{ $labels.service }}{{ $labels.job }}"
+      # Always fires. When it stops arriving, the outside service raises the alarm.
+      - alert: Heartbeat
+        expr: vector(1)
+        labels: { severity: none }

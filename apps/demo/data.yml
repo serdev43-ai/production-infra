@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-demo}
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [data]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db:
+
+networks:
+  data:
+    name: demo-data
