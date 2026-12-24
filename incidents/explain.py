@@ -83,7 +83,11 @@ def ask_claude(incident):
 # pattern in a log line -> (cause, check), Ukrainian and English
 RULES = [
     (r"no space left on device", ("Закінчилося місце на диску", "df -h, потім docker system df"), ("The disk is full", "df -h, then docker system df")),
-    (r"out of memory|oom|cannot allocate memory|memoryerror|heap limit", ("Не вистачило пам'яті", "docker stats --no-stream"), ("Not enough memory", "docker stats --no-stream")),
+    (
+        r"out of memory|oom[- ]?kill|cannot allocate memory|memoryerror|heap limit",
+        ("Не вистачило пам'яті", "docker stats --no-stream"),
+        ("Not enough memory", "docker stats --no-stream"),
+    ),
     (
         r"too many clients|too many connections|remaining connection slots",
         ("Вичерпано підключення до бази даних", "docker logs --tail 100 {app}-data-db-1"),
@@ -105,7 +109,7 @@ RULES = [
         ("The application cannot reach another service", "docker ps -a: are the containers of {app}-data running"),
     ),
     (
-        r"timed? ?out|etimedout",
+        r"\btimed out|etimedout|timeout (exceeded|expired|reached)|timeouterror",
         ("Сервіс, від якого залежить застосунок, відповідає надто довго", "docker stats --no-stream"),
         ("Something the application depends on is too slow", "docker stats --no-stream"),
     ),

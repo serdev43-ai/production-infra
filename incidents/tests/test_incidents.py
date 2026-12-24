@@ -61,6 +61,11 @@ def test_rules_name_the_line_and_suggest_a_rollback_after_a_deploy():
     assert old["confidence"] == "low" and not any("rollback" in step for step in old["checks"])
 
 
+def test_rules_do_not_see_a_problem_in_a_setting():
+    line = "10:00:00 redis: query timeout (ms): 500, oom policy: return"
+    assert explain.by_rules({**INCIDENT, "logs": [line]})["confidence"] == "low"
+
+
 class FakeClaude:
     """Checks the request the way the API would and gives a prepared answer."""
 

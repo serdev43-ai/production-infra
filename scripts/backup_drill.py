@@ -26,17 +26,19 @@ def check(condition, message):
     print(f"OK: {message}", flush=True)
 
 
-FINGERPRINT = "SELECT count(*), md5(string_agg(o::text, ',' ORDER BY o::text)) FROM orders o"
+# The background job keeps adding orders, so only those that existed at the start are compared.
+last = sql("SELECT max(id) FROM orders")
+FINGERPRINT = f"SELECT count(*), md5(string_agg(o::text, ',' ORDER BY id)) FROM orders o WHERE id <= {last}"
 
 before = sql(FINGERPRINT)
 ops("backup", "demo")
 check(True, f"backup is made and verified: {before}")
 
 sql("DELETE FROM orders")
-check(sql("SELECT count(*) FROM orders") == "0", "the orders are lost")
+check(sql(FINGERPRINT).startswith("0|"), "the orders are lost")
 
 refused = ops("restore", "demo", "latest", ok=False)
-check(refused.returncode != 0 and sql("SELECT count(*) FROM orders") == "0", "without a confirmation nothing is replaced")
+check(refused.returncode != 0 and sql(FINGERPRINT).startswith("0|"), "without a confirmation nothing is replaced")
 
 ops("restore", "demo", "latest", "--yes")
 check(sql(FINGERPRINT) == before, "every order is back")
