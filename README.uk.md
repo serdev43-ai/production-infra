@@ -6,7 +6,7 @@
 
 ![Grafana: сайти, помилки, версії та резервні копії на одній сторінці](docs/screenshots/overview.jpg)
 
-Тут працюють [Lead Triage](apps/lead-triage), [Invoice Processing](apps/invoice-processing), [Job Market Analytics](apps/job-market-analytics) і [Support Agent](apps/support-agent). Їхній код — у власних репозиторіях.
+Тут працюють [Lead Triage](https://github.com/serdev43-ai/lead-triage), [Invoice Processing](https://github.com/serdev43-ai/invoice-processing), [Job Market Analytics](https://github.com/serdev43-ai/job-market-analytics) і [Support Agent](https://github.com/serdev43-ai/support-agent). Їхній код — у власних репозиторіях.
 
 ## Проблема
 

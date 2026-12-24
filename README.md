@@ -6,7 +6,7 @@ One server that runs four automation projects the way a real company would: HTTP
 
 ![Grafana: sites, errors, versions and backups on one page](docs/screenshots/overview.jpg)
 
-It runs [Lead Triage](apps/lead-triage), [Invoice Processing](apps/invoice-processing), [Job Market Analytics](apps/job-market-analytics) and [Support Agent](apps/support-agent). Their code lives in their own repositories.
+It runs [Lead Triage](https://github.com/serdev43-ai/lead-triage), [Invoice Processing](https://github.com/serdev43-ai/invoice-processing), [Job Market Analytics](https://github.com/serdev43-ai/job-market-analytics) and [Support Agent](https://github.com/serdev43-ai/support-agent). Their code lives in their own repositories.
 
 ## The problem
 
