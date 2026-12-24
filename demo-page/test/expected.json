@@ -1,0 +1,546 @@
+[
+ {
+  "language": "uk",
+  "log": "09:12:01 web: started\n09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already",
+  "clean": "09:12:01 web: started\n09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Вичерпано підключення до бази даних. У логах: «09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already»",
+   "confidence": "medium",
+   "checks": [
+    "docker logs --tail 100 shop-data-db-1",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "write failed: No space left on device",
+  "clean": "write failed: No space left on device",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Закінчилося місце на диску. У логах: «write failed: No space left on device»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "df -h, потім docker system df",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "worker: Out of memory: killed process 812",
+  "clean": "worker: Out of memory: killed process 812",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Не вистачило пам'яті. У логах: «worker: Out of memory: killed process 812»",
+   "confidence": "medium",
+   "checks": [
+    "docker stats --no-stream",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "connect postgresql://shop:Qw3rty@db:5432/shop\nFATAL: password authentication failed for user \"shop\"",
+  "clean": "connect postgresql://shop:[secret]@db:5432/shop\nFATAL: password authentication failed for user \"shop\"",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Неправильний пароль або ключ. У логах: «FATAL: password authentication failed for user \"shop\"»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "Чи не змінювали файл секретів shop.env",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "psycopg.errors.UndefinedColumn: column \"discount\" does not exist",
+  "clean": "psycopg.errors.UndefinedColumn: column \"discount\" does not exist",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Структура бази не відповідає версії коду. У логах: «psycopg.errors.UndefinedColumn: column \"discount\" does not exist»",
+   "confidence": "medium",
+   "checks": [
+    "Чи пройшли міграції останньої версії",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "connect ECONNREFUSED 172.18.0.4:6379",
+  "clean": "connect ECONNREFUSED 172.18.0.4:6379",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Застосунок не може підключитися до іншого сервісу. У логах: «connect ECONNREFUSED 172.18.0.4:6379»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "docker ps -a: чи працюють контейнери shop-data",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "requests.exceptions.ReadTimeout: read timed out (30 s)",
+  "clean": "requests.exceptions.ReadTimeout: read timed out (30 s)",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Сервіс, від якого залежить застосунок, відповідає надто довго. У логах: «requests.exceptions.ReadTimeout: read timed out (30 s)»",
+   "confidence": "medium",
+   "checks": [
+    "docker stats --no-stream",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "Traceback (most recent call last):\nKeyError: 'order'",
+  "clean": "Traceback (most recent call last):\nKeyError: 'order'",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "redis: query timeout (ms): 500, oom policy: return",
+  "clean": "redis: query timeout (ms): 500, oom policy: return",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "Authorization: Bearer abc.def-123, {\"password\":\"hunter2\",\"user\":\"a\"} API_KEY=k-778899",
+  "clean": "Authorization: Bearer [secret], {\"password\":\"[secret]\",\"user\":\"a\"} API_KEY=[secret]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "key sk-ant-api03-abcdefgh12345678 rejected: 401 Unauthorized",
+  "clean": "key [token] rejected: 401 Unauthorized",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Неправильний пароль або ключ. У логах: «key [token] rejected: 401 Unauthorized»",
+   "confidence": "medium",
+   "checks": [
+    "Чи не змінювали файл секретів shop.env",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "set-cookie: session=deadbeef; Path=/",
+  "clean": "set-cookie: [secret]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "customer anna.k@gmail.com, +380 67 123 45 67, card 4111 1111 1111 1111 from 93.184.216.34, local 10.0.0.5",
+  "clean": "customer [email], [phone], card [number]from [ip], local 10.0.0.5",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "eyJhbGciOi.eyJzdWIiOi.SflKxwRJ",
+  "clean": "[token]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "-----BEGIN PRIVATE KEY-----\nMIIEv\nabc\n-----END PRIVATE KEY-----\nafter",
+  "clean": "[key]\nafter",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "uk",
+  "log": "пароль не підійшов, лист від олена@example.com, DB_PASSWORD=секрет123 і далі",
+  "clean": "пароль не підійшов, лист від [email], DB_PASSWORD=[secret] і далі",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "У логах немає явної причини.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: версію abc123 викладено 4 хв тому",
+    "ops status",
+    "Grafana, логи застосунку shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "09:12:01 web: started\n09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already",
+  "clean": "09:12:01 web: started\n09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The database has no free connections. In the logs: «09:12:44 web: psycopg.OperationalError: FATAL: sorry, too many clients already»",
+   "confidence": "medium",
+   "checks": [
+    "docker logs --tail 100 shop-data-db-1",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "write failed: No space left on device",
+  "clean": "write failed: No space left on device",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The disk is full. In the logs: «write failed: No space left on device»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "df -h, then docker system df",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "worker: Out of memory: killed process 812",
+  "clean": "worker: Out of memory: killed process 812",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Not enough memory. In the logs: «worker: Out of memory: killed process 812»",
+   "confidence": "medium",
+   "checks": [
+    "docker stats --no-stream",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "connect postgresql://shop:Qw3rty@db:5432/shop\nFATAL: password authentication failed for user \"shop\"",
+  "clean": "connect postgresql://shop:[secret]@db:5432/shop\nFATAL: password authentication failed for user \"shop\"",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "A wrong password or key. In the logs: «FATAL: password authentication failed for user \"shop\"»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "Was the file of secrets shop.env changed",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "psycopg.errors.UndefinedColumn: column \"discount\" does not exist",
+  "clean": "psycopg.errors.UndefinedColumn: column \"discount\" does not exist",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The database structure does not match the code. In the logs: «psycopg.errors.UndefinedColumn: column \"discount\" does not exist»",
+   "confidence": "medium",
+   "checks": [
+    "Did the migrations of the last version finish",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "connect ECONNREFUSED 172.18.0.4:6379",
+  "clean": "connect ECONNREFUSED 172.18.0.4:6379",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The application cannot reach another service. In the logs: «connect ECONNREFUSED 172.18.0.4:6379»",
+   "confidence": "medium",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "docker ps -a: are the containers of shop-data running",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "requests.exceptions.ReadTimeout: read timed out (30 s)",
+  "clean": "requests.exceptions.ReadTimeout: read timed out (30 s)",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "Something the application depends on is too slow. In the logs: «requests.exceptions.ReadTimeout: read timed out (30 s)»",
+   "confidence": "medium",
+   "checks": [
+    "docker stats --no-stream",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "Traceback (most recent call last):\nKeyError: 'order'",
+  "clean": "Traceback (most recent call last):\nKeyError: 'order'",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "redis: query timeout (ms): 500, oom policy: return",
+  "clean": "redis: query timeout (ms): 500, oom policy: return",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "Authorization: Bearer abc.def-123, {\"password\":\"hunter2\",\"user\":\"a\"} API_KEY=k-778899",
+  "clean": "Authorization: Bearer [secret], {\"password\":\"[secret]\",\"user\":\"a\"} API_KEY=[secret]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "key sk-ant-api03-abcdefgh12345678 rejected: 401 Unauthorized",
+  "clean": "key [token] rejected: 401 Unauthorized",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "A wrong password or key. In the logs: «key [token] rejected: 401 Unauthorized»",
+   "confidence": "medium",
+   "checks": [
+    "Was the file of secrets shop.env changed",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "set-cookie: session=deadbeef; Path=/",
+  "clean": "set-cookie: [secret]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "customer anna.k@gmail.com, +380 67 123 45 67, card 4111 1111 1111 1111 from 93.184.216.34, local 10.0.0.5",
+  "clean": "customer [email], [phone], card [number]from [ip], local 10.0.0.5",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "eyJhbGciOi.eyJzdWIiOi.SflKxwRJ",
+  "clean": "[token]",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "-----BEGIN PRIVATE KEY-----\nMIIEv\nabc\n-----END PRIVATE KEY-----\nafter",
+  "clean": "[key]\nafter",
+  "facts": {},
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ },
+ {
+  "language": "en",
+  "log": "пароль не підійшов, лист від олена@example.com, DB_PASSWORD=секрет123 і далі",
+  "clean": "пароль не підійшов, лист від [email], DB_PASSWORD=[secret] і далі",
+  "facts": {
+   "last deploy": "version abc123, 4 minutes ago"
+  },
+  "answer": {
+   "what": "Shop is down.",
+   "cause": "The logs do not show a clear cause.",
+   "confidence": "low",
+   "checks": [
+    "ops rollback shop: version abc123 was deployed 4 minutes ago",
+    "ops status",
+    "Grafana, logs of shop"
+   ]
+  }
+ }
+]

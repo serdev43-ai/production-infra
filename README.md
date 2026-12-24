@@ -4,6 +4,8 @@
 
 One server that runs four automation projects the way a real company would: HTTPS, releases without downtime, rollback with one command, monitoring, alerts explained by an LLM, and backups that are proven to restore. Everything is code: Terraform, Ansible, Docker Compose, GitHub Actions.
 
+**[Live demo](https://serdev43-ai.github.io/production-infra/)**: a recording of a real run on the local stand: a release, a broken version and a rollback under load, an incident, lost data. There you can also paste a log and see what the incident service would hide and say.
+
 ![Grafana: sites, errors, versions and backups on one page](docs/screenshots/overview.jpg)
 
 It runs [Lead Triage](https://github.com/serdev43-ai/lead-triage), [Invoice Processing](https://github.com/serdev43-ai/invoice-processing), [Job Market Analytics](https://github.com/serdev43-ai/job-market-analytics) and [Support Agent](https://github.com/serdev43-ai/support-agent). Their code lives in their own repositories.

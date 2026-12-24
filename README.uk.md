@@ -4,6 +4,8 @@
 
 Один сервер, на якому чотири проєкти автоматизації працюють так, як у справжній компанії: HTTPS, оновлення без простою, відкат однією командою, моніторинг, алерти з поясненням від LLM і резервні копії, які доведено відновлюються. Усе описано кодом: Terraform, Ansible, Docker Compose, GitHub Actions.
 
+**[Живе демо](https://serdev43-ai.github.io/production-infra/)**: запис справжнього прогону на локальному стенді: реліз, зламана версія й відкат під навантаженням, аварія, втрачені дані. Там можна вставити свій лог і побачити, що сервіс інцидентів приховає і що скаже.
+
 ![Grafana: сайти, помилки, версії та резервні копії на одній сторінці](docs/screenshots/overview.jpg)
 
 Тут працюють [Lead Triage](https://github.com/serdev43-ai/lead-triage), [Invoice Processing](https://github.com/serdev43-ai/invoice-processing), [Job Market Analytics](https://github.com/serdev43-ai/job-market-analytics) і [Support Agent](https://github.com/serdev43-ai/support-agent). Їхній код — у власних репозиторіях.

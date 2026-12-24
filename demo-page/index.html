@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production Infra: a recorded run</title>
+<meta name="description" content="A real recorded run of the platform: a release, a broken version and a rollback under load, an incident, a lost database. And a live check of logs by the rules of the incident service.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23134a9c'/%3E%3Cpath d='M7 11h18M7 21h18' stroke='white' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="wrap">
+  <div class="top">
+    <a data-t="code" href="https://github.com/serdev43-ai/production-infra"></a>
+    <button type="button" id="language"></button>
+  </div>
+  <h1 data-t="title"></h1>
+  <p data-t="lead"></p>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="run">
+    <h2 id="run" data-t="run"></h2>
+    <p class="soft" data-t="runAbout"></p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panel" role="tabpanel">
+      <p id="about"></p>
+      <div class="player">
+        <button type="button" class="main" id="play"></button>
+        <input type="range" id="seek" min="0" step="0.1">
+        <output id="clock"></output>
+      </div>
+      <dl id="numbers"></dl>
+      <figure id="traffic">
+        <svg id="chart" role="img"></svg>
+        <figcaption id="legend"></figcaption>
+      </figure>
+      <div class="columns">
+        <div><h3 data-t="terminal"></h3><ol id="terminal"></ol></div>
+        <div id="telegram"><h3 data-t="telegram"></h3><div id="messages"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="try">
+    <h2 id="try" data-t="try"></h2>
+    <p class="soft" data-t="tryAbout"></p>
+    <div class="examples" id="examples"></div>
+    <label for="log" data-t="log"></label>
+    <textarea id="log" rows="7" spellcheck="false"></textarea>
+    <label class="check"><input type="checkbox" id="deployed"><span data-t="deployed"></span></label>
+    <div class="columns">
+      <div><h3 data-t="clean"></h3><pre id="clean"></pre></div>
+      <div><h3 data-t="message"></h3><div id="answer" class="message" aria-live="polite"></div></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><p data-t="footer"></p></footer>
+</body>
+</html>
