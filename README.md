@@ -125,7 +125,7 @@ Something broke? [Runbook](docs/runbook.md).
 - Ansible on a real Ubuntu with systemd, over SSH, twice: the second run must change nothing. The key of CI tries six forbidden commands.
 - All four applications were released, updated and rolled back under load on the stand. A backup of each was restored and compared.
 
-**Not checked:** a real server at Hetzner, certificates of Let's Encrypt, GitHub Actions, Telegram and explanations by Claude. They need accounts and keys.
+**Not checked:** a real server at Hetzner, certificates of Let's Encrypt, a release from GitHub Actions to a server, Telegram and explanations by Claude. They need accounts and keys.
 
 ## Limits
 
