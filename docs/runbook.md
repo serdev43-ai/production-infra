@@ -10,7 +10,7 @@ ops status
 docker ps -a --format 'table {{.Names}}\t{{.Status}}'
 ```
 
-**Rule number one: if it broke after a release, roll back first and think later.** `ops rollback <app>` takes about 10 seconds and is safe to repeat: the second time it returns to the newer version.
+**Rule number one: if it broke after a release, roll back first and think later.** `ops rollback <app>` takes 10–20 seconds and is safe to repeat: the second time it returns to the newer version.
 
 | Alert | First step |
 |---|---|

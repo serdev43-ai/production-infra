@@ -15,7 +15,7 @@ A small team has several useful tools on a server that one person set up by hand
 | | Before | After |
 |---|---|---|
 | Release | SSH, 20 min by hand, the site is down for a while | `git push`, visitors notice nothing |
-| Bad release | an evening of repairs | never gets visitors, or `ops rollback <app>` in about 10 s |
+| Bad release | an evening of repairs | never gets visitors, or `ops rollback <app>` in 10–20 s |
 | A site is down | a customer calls | a Telegram message in about 2 min, with the probable cause |
 | Backups | "there should be some" | every copy is restored and compared table by table |
 | New server | from memory, a day or two | Terraform, Ansible, restore |
