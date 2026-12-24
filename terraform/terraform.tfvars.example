@@ -1,0 +1,6 @@
+# cp terraform.tfvars.example terraform.tfvars
+domain         = "example.com"
+ssh_public_key = "ssh-ed25519 AAAA... me@laptop"
+# server_type  = "cx33"
+# location     = "nbg1"
+# manage_dns   = false
