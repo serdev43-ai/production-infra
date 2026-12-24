@@ -1,0 +1,37 @@
+# The same as "ops rollback <app>" on the server, but from a phone: Actions -> Roll back -> Run workflow.
+name: Roll back
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Application
+        type: choice
+        options: [lead-triage, invoice-processing, job-market-analytics, support-agent]
+        required: true
+      version:
+        description: Version. Empty means the previous one
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: production
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "deploy@$HOST" rollback "$APP" "$VERSION"

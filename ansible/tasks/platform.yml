@@ -1,0 +1,104 @@
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: ["{{ config_dir }}", "{{ config_dir }}/secrets", "{{ config_dir }}/secrets/docker"]
+
+- name: Files of the platform
+  ansible.builtin.copy:
+    src: ../{{ item }}/
+    dest: "{{ platform_dir }}/{{ item }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  loop: "{{ ['platform', 'ops', 'incidents'] + (apps.keys() | map('regex_replace', '^', 'apps/') | list) }}"
+  register: files
+
+- name: Secrets of applications
+  ansible.builtin.copy:
+    dest: "{{ config_dir }}/secrets/{{ item.key }}.env"
+    mode: "0600"
+    content: "{% for name, value in item.value.items() %}{{ name }}='{{ value }}'\n{% endfor %}"
+  loop: "{{ apps | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  no_log: true
+
+- name: Access to private images
+  ansible.builtin.copy:
+    dest: "{{ config_dir }}/secrets/docker/config.json"
+    mode: "0600"
+    content: "{{ {'auths': {'ghcr.io': {'auth': (registry.user ~ ':' ~ registry.token) | b64encode}} if registry.token else {}} | to_json }}"
+  no_log: true
+
+- name: Password of the closed panels
+  ansible.builtin.copy:
+    dest: "{{ config_dir }}/panel.password"
+    mode: "0600"
+    content: "{{ panel.password }}"
+  no_log: true
+
+# Caddy keeps only the hash. It has a random salt, so it is made again only for a new password.
+- name: Hash of this password
+  ansible.builtin.shell:
+    cmd: >-
+      umask 077 && docker run --rm -i --network none caddy:2.11.9-alpine caddy hash-password < {{ config_dir }}/panel.password > {{ panel_hash_file }}.new
+      && mv {{ panel_hash_file }}.new {{ panel_hash_file }}
+    creates: "{{ panel_hash_file }}"
+
+- name: Read the hash
+  ansible.builtin.slurp:
+    src: "{{ panel_hash_file }}"
+  register: panel_hash
+  no_log: true
+
+- name: Settings of the platform
+  ansible.builtin.template:
+    src: platform.env.j2
+    dest: "{{ config_dir }}/platform.env"
+    mode: "0600"
+  no_log: true
+
+- name: Command "ops"
+  ansible.builtin.template:
+    src: ops.sh.j2
+    dest: /usr/local/bin/ops
+    mode: "0755"
+
+- name: Daily backup
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop: [ops-backup.service, ops-backup.timer]
+  register: units
+
+- name: Turn on the daily backup
+  ansible.builtin.systemd_service:
+    name: ops-backup.timer
+    enabled: true
+    state: "{{ 'restarted' if units is changed else 'started' }}"
+    daemon_reload: "{{ units is changed }}"
+
+- name: The description of containers is correct
+  ansible.builtin.command: "{{ compose }} --profile ops config --quiet"
+  changed_when: false
+
+- name: Build the tools # noqa: no-handler
+  ansible.builtin.command: "{{ compose }} --profile ops build --quiet ops incidents"
+  when: files is changed
+  changed_when: true
+
+- name: Start the platform
+  when: start_platform
+  block:
+    - name: Start or update containers
+      ansible.builtin.command: "{{ compose }} up --detach --wait --wait-timeout 180 --remove-orphans"
+      register: up
+      changed_when: "'Started' in up.stderr or 'Recreated' in up.stderr"
+    - name: Read the new configuration files # noqa: no-handler
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+        - "{{ compose }} restart prometheus alertmanager loki alloy grafana"
+      when: files is changed
+      changed_when: true

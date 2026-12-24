@@ -1,0 +1,87 @@
+- name: Packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, unattended-upgrades]
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+
+- name: Time zone
+  ansible.builtin.file:
+    src: /usr/share/zoneinfo/{{ timezone }}
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: Install security updates every day
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/60-platform
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "{{ 'true' if reboot_at else 'false' }}";
+      Unattended-Upgrade::Automatic-Reboot-Time "{{ reboot_at or '04:30' }}";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+- name: Only keys for SSH
+  ansible.builtin.copy:
+    # The first file wins in sshd, and cloud images bring their own 50-cloud-init.conf.
+    dest: /etc/ssh/sshd_config.d/01-platform.conf
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+      X11Forwarding no
+      MaxAuthTries 3
+      AllowUsers root deploy
+  notify: Restart ssh
+
+- name: Directory for settings of the system log
+  ansible.builtin.file: { path: /etc/systemd/journald.conf.d, state: directory, mode: "0755" }
+
+- name: The system log does not fill the disk
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/platform.conf
+    mode: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+  notify: Restart journald
+
+- name: Kernel settings
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-platform.conf
+    mode: "0644"
+    content: |
+      vm.swappiness = 10
+      # Redis saves its data in a copy of the process.
+      vm.overcommit_memory = 1
+      # Caddy asks for large buffers for HTTP/3.
+      net.core.rmem_max = 7500000
+      net.core.wmem_max = 7500000
+  register: kernel
+  when: kernel_settings
+
+- name: Apply the kernel settings # noqa: no-handler
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/60-platform.conf
+  when: kernel is changed
+  changed_when: true
+
+- name: Swap, a reserve for the minute when two versions work together
+  when: swap_gb > 0
+  block:
+    - name: Create the swap file
+      ansible.builtin.shell: |
+        fallocate -l {{ swap_gb }}G /swapfile.new && chmod 600 /swapfile.new && mkswap /swapfile.new && mv /swapfile.new /swapfile
+      args: { creates: /swapfile }
+    - name: Swap after a restart
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: /swapfile none swap sw 0 0
+      register: fstab
+    - name: Turn on the swap # noqa: no-handler
+      ansible.builtin.command: swapon -a
+      when: fstab is changed
+      changed_when: true

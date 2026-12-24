@@ -1,0 +1,45 @@
+# Turns an empty Ubuntu 24.04 into the working server. Safe to run again after every change.
+#   ansible-playbook site.yml
+- name: Server
+  hosts: server
+  become: true
+  vars_files: ["{{ secrets_file | default('secrets.yml') }}"]
+  vars:
+    timezone: Europe/Kyiv
+    swap_gb: 2
+    # Security updates install themselves. A new kernel needs a restart: one minute at night.
+    reboot_at: "04:30"
+    backup_at: "03:15"
+    # The test server is a container: it shares the kernel with others and does not start the platform.
+    start_platform: true
+    kernel_settings: true
+    platform_dir: /opt/platform
+    config_dir: /etc/platform
+    panel_hash_file: "{{ config_dir }}/panel-{{ panel.password | hash('sha256') | truncate(12, true, '') }}.hash"
+    compose: >-
+      docker compose --project-name platform --project-directory {{ platform_dir }}
+      --env-file {{ config_dir }}/platform.env -f {{ platform_dir }}/platform/compose.yml
+  tasks:
+    - name: Check the secrets
+      ansible.builtin.import_tasks: tasks/check.yml
+      tags: always
+    - name: System
+      ansible.builtin.import_tasks: tasks/system.yml
+      tags: system
+    - name: Docker
+      ansible.builtin.import_tasks: tasks/docker.yml
+      tags: docker
+    - name: Key of CI
+      ansible.builtin.import_tasks: tasks/deploy_user.yml
+      tags: platform
+    - name: Platform
+      ansible.builtin.import_tasks: tasks/platform.yml
+      tags: platform
+
+  handlers:
+    - name: Restart ssh
+      ansible.builtin.systemd_service: { name: ssh, state: restarted }
+    - name: Restart docker
+      ansible.builtin.systemd_service: { name: docker, state: restarted }
+    - name: Restart journald
+      ansible.builtin.systemd_service: { name: systemd-journald, state: restarted }

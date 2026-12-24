@@ -336,6 +336,8 @@ def main(arguments=None):
 
 
 if __name__ == "__main__":
+    if (SECRETS / "docker" / "config.json").is_file():
+        os.environ["DOCKER_CONFIG"] = str(SECRETS / "docker")
     # "import ops" in backup.py must find this module and not load it again.
     sys.modules["ops"] = sys.modules["__main__"]
     try:

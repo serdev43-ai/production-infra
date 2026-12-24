@@ -1,0 +1,22 @@
+- name: Required values are filled in
+  ansible.builtin.assert:
+    that:
+      - domain is match('^([a-z0-9-]+\.)+[a-z]{2,}$')
+      - acme_email is search('@')
+      - deploy_public_key is match('^(ssh-ed25519|ecdsa-sha2-nistp256) ')
+      - panel.password | length >= 12
+      - grafana_password | length >= 12
+      - backups.password | length >= 20
+      - backups.repository is match('^(s3:|sftp:|rest:|b2:)')
+    fail_msg: Fill in secrets.yml. Backups must be outside of this server.
+    quiet: true
+
+- name: Every password of applications is filled in
+  ansible.builtin.assert:
+    that: >-
+      item.value | dict2items | selectattr('key', 'search', 'PASSWORD$|_EMAIL$') | rejectattr('value') | list | length == 0
+      and item.value.values() | select('search', "'|\n") | list | length == 0
+    fail_msg: "{{ item.key }}: an empty password or e-mail, or a value with a quote or a line break"
+    quiet: true
+  loop: "{{ apps | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }

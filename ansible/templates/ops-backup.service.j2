@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up all applications and check that the copies can be restored
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ops backup
+TimeoutStartSec=2h
+Nice=10

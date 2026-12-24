@@ -1,0 +1,5 @@
+#!/bin/sh
+# ops status | deploy <app> <version> | rollback <app> | backup | snapshots <app> | restore <app> <snapshot>
+set -f
+[ -t 0 ] && terminal="" || terminal="-T"
+exec {{ compose }} --progress quiet run --rm $terminal ops "$@"

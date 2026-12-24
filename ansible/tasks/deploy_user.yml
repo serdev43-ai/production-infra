@@ -1,0 +1,39 @@
+# The key of CI can start three commands of "ops" and nothing else: no shell, no files, no tunnels.
+- name: User for releases
+  ansible.builtin.user:
+    name: deploy
+    system: true
+    shell: /bin/sh
+    home: /home/deploy
+    password: "*"
+
+- name: Directory of keys
+  ansible.builtin.file:
+    path: /home/deploy/.ssh
+    state: directory
+    owner: root
+    group: deploy
+    mode: "0750"
+
+- name: Key with a single permitted command
+  ansible.builtin.copy:
+    dest: /home/deploy/.ssh/authorized_keys
+    owner: root
+    group: deploy
+    mode: "0640"
+    content: |
+      command="/usr/local/bin/ops-gate",restrict {{ deploy_public_key }}
+
+- name: The gate that checks the command
+  ansible.builtin.copy:
+    src: ../ops/gate.py
+    dest: /usr/local/bin/ops-gate
+    mode: "0755"
+
+- name: What the gate may start
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/deploy
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      deploy ALL=(root) NOPASSWD: /usr/local/bin/ops status, /usr/local/bin/ops deploy *, /usr/local/bin/ops rollback *

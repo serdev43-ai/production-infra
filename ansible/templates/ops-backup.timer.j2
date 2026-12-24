@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily backup
+
+[Timer]
+OnCalendar=*-*-* {{ backup_at }}:00
+RandomizedDelaySec=10m
+# A server that was off at this time makes the copy after the start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

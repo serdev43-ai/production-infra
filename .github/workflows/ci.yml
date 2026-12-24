@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install ruff==0.17.* pytest==9.* "anthropic>=2.25,<3"
+      - run: ruff check . && ruff format --check .
+      - run: cd ops && pytest -q
+      - run: cd incidents && pytest -q
+
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+      # No account is needed: the provider is replaced by a fake one.
+      - run: terraform init -input=false && terraform fmt -check && terraform validate && terraform test
+        working-directory: terraform
+      - run: ./scripts/check_configs.sh
+
+  # A real Ubuntu with systemd, set up over SSH twice.
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./ansible/test/run.sh
+      - run: docker run --rm -v "$PWD:/repo:ro" infra-test-ansible sh -c 'cp -R /repo /tmp/repo && cd /tmp/repo/ansible && ansible-lint --offline site.yml'
+
+  # The whole stand: releases under load, a broken version, a rollback, lost data and their return.
+  stand:
+    runs-on: ubuntu-latest
+    needs: [code, configuration]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach
+      - run: test "$(docker wait production-infra-stand-1)" = 0
+      - run: python3 scripts/zero_downtime.py
+      - run: python3 scripts/backup_drill.py
+      - run: python3 scripts/incident_drill.py
+      - if: failure()
+        run: docker compose logs --tail 60
