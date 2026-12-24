@@ -188,7 +188,7 @@ def snapshots(app):
         print(f"{item['short_id']}  {item['time'][:19]}  {', '.join(item.get('tags') or [])}")
 
 
-def restore(app, snapshot, confirmed=False):
+def restore(app, snapshot, confirmed=False, broken=False):
     with tempfile.TemporaryDirectory(prefix="restore-") as temporary:
         restic("restore", snapshot, "--host", app.name, "--target", temporary, quiet=True)
         manifest = next(Path(temporary).rglob("manifest.json"), None)
@@ -202,7 +202,11 @@ def restore(app, snapshot, confirmed=False):
         app.start_data()
         state = app.state
         if state["version"]:
-            save(app, tag="before-restore")
+            if not broken:
+                try:
+                    save(app, tag="before-restore")
+                except Failure as error:
+                    raise Failure(f"The present data cannot be saved: {error}\nNothing was changed. If they are lost anyway, add --broken.") from None
             app.compose("jobs", "--profile", "jobs", "stop", version=state["version"], quiet=True)
             app.compose(state["color"], "--profile", "web", "stop", version=state["version"], color=state["color"], quiet=True)
         try:

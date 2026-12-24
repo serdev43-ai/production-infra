@@ -315,6 +315,7 @@ def main(arguments=None):
     item.add_argument("app")
     item.add_argument("snapshot")
     item.add_argument("--yes", action="store_true", help="do not ask")
+    item.add_argument("--broken", action="store_true", help="the present data are damaged, do not try to save them first")
     options = parser.parse_args(arguments)
 
     import backup
@@ -331,7 +332,7 @@ def main(arguments=None):
         elif options.command == "backup":
             backup.backup([App(options.app)] if options.app else [App(name) for name in all_apps()])
         elif options.command == "restore":
-            backup.restore(App(options.app), options.snapshot, options.yes)
+            backup.restore(App(options.app), options.snapshot, options.yes, options.broken)
 
 
 if __name__ == "__main__":
