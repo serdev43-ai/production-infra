@@ -165,6 +165,8 @@ def backup(apps):
             print(f"FAILED: backup of {app.name}: {error}", file=sys.stderr, flush=True)
             results[app.name] = {**results.get(app.name, {"success": 0, "rows": 0, "size": 0, "seconds": 0}), "ok": 0}
             failed.append(app.name)
+    # An application that was removed from the server must not raise alarms about old backups.
+    results = {name: result for name, result in results.items() if name in all_apps() and App(name).state["version"]}
     write(STATE / "backups.json", json.dumps(results))
     write_metrics(results)
     if len(apps) == len(all_apps()) and not failed:
