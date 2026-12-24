@@ -41,9 +41,7 @@ def count_rows(database, user, name, snapshot=None):
 @contextlib.contextmanager
 def frozen(database, user, name):
     """Holds one moment of a working database: the dump and the count of rows see the same data."""
-    session = subprocess.Popen(
-        ["docker", "exec", "-i", database, "psql", "-U", user, "-d", name, "-XAtq"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-    )
+    session = subprocess.Popen(["docker", "exec", "-i", database, "psql", "-U", user, "-d", name, "-XAtq"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         session.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n")
         session.stdin.flush()

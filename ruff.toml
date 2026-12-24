@@ -1,0 +1,7 @@
+line-length = 180
+target-version = "py314"
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM102", "SIM108"]
+[lint.per-file-ignores]
+"incidents/service.py" = ["E501"]

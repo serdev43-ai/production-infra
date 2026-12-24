@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: files
+    folder: ""
+    allowUiUpdates: false
+    options: { path: /etc/grafana/dashboards }

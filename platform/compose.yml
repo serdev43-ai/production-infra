@@ -77,6 +77,8 @@ services:
   alloy:
     <<: *defaults
     image: grafana/alloy:v1.23.0
+    # The label "instance" must not change when the container is replaced.
+    hostname: server
     command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy --server.http.listen-addr=0.0.0.0:12345 --disable-reporting
     volumes:
       - ./platform/alloy:/etc/alloy:ro
@@ -84,16 +86,24 @@ services:
       - metrics:/metrics:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /:/rootfs:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
     # "edge": it opens the sites like a visitor does.
     networks: [edge, platform]
     mem_limit: 384m
+
+  # Memory, processor, restarts and health of every container.
+  containers:
+    <<: *defaults
+    image: ${OPS_IMAGE:-production-infra-ops}
+    entrypoint: ["python", "/ops/containers.py"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [platform]
+    mem_limit: 96m
 
   grafana:
     <<: *defaults
     image: grafana/grafana:13.4.1-slim
     environment:
+      GOMEMLIMIT: 420MiB
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?}
       GF_SERVER_ROOT_URL: ${SCHEME:-https}://grafana.${DOMAIN}
       GF_SECURITY_COOKIE_SECURE: ${SECURE_COOKIE:-true}
@@ -107,7 +117,7 @@ services:
       - ./platform/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana:/var/lib/grafana
     networks: [edge, platform]
-    mem_limit: 512m
+    mem_limit: 640m
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health || wget -qO- http://127.0.0.1:3000/api/health"]
       interval: 5s

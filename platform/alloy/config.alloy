@@ -13,22 +13,13 @@ prometheus.exporter.unix "server" {
 
   filesystem {
     fs_types_exclude     = "^(autofs|binfmt_misc|cgroup2?|configfs|debugfs|devpts|devtmpfs|fuse.*|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|squashfs|sysfs|tracefs|tmpfs|erofs|virtiofs)$"
-    mount_points_exclude = "^/(dev|proc|sys|run|var/lib/docker/.+)($|/)"
+    mount_points_exclude = "^/(dev|proc|sys|run|host_mnt|var/lib/docker/.+)($|/)"
   }
 
   // Written by "ops": versions and backups.
   textfile {
     directory = "/metrics"
   }
-}
-
-prometheus.exporter.cadvisor "containers" {
-  docker_host                  = "unix:///var/run/docker.sock"
-  docker_only                  = true
-  store_container_labels       = false
-  allowlisted_container_labels = ["com.docker.compose.project", "com.docker.compose.service"]
-  enabled_metrics              = ["cpu", "memory", "network", "oom_event"]
-  storage_duration             = "1m"
 }
 
 // The list of sites is written by "ops deploy".
@@ -68,54 +59,16 @@ discovery.relabel "probes" {
 }
 
 prometheus.scrape "server" {
-  targets         = array.concat(prometheus.exporter.unix.server.targets, prometheus.exporter.cadvisor.containers.targets)
+  targets         = prometheus.exporter.unix.server.targets
   scrape_interval = "15s"
-  forward_to      = [prometheus.relabel.apps.receiver]
+  forward_to      = [prometheus.remote_write.local.receiver]
 }
 
 prometheus.scrape "sites" {
   targets         = discovery.relabel.probes.output
   scrape_interval = "15s"
   scrape_timeout  = "12s"
-  forward_to      = [prometheus.relabel.apps.receiver]
-}
-
-// support-agent-blue / web -> app="support-agent", part="blue", service="web"
-prometheus.relabel "apps" {
-  forward_to = [prometheus.remote_write.local.receiver]
-
-  rule {
-    source_labels = ["container_label_com_docker_compose_project"]
-    regex         = "(.+)-(blue|green|jobs|data)"
-    target_label  = "app"
-  }
-  rule {
-    source_labels = ["container_label_com_docker_compose_project"]
-    regex         = "(.+)-(blue|green|jobs|data)"
-    target_label  = "part"
-    replacement   = "$2"
-  }
-  rule {
-    source_labels = ["container_label_com_docker_compose_project"]
-    regex         = "production-infra|platform"
-    target_label  = "app"
-    replacement   = "platform"
-  }
-  rule {
-    source_labels = ["container_label_com_docker_compose_service"]
-    regex         = "(.+)"
-    target_label  = "service"
-  }
-  // Containers that do not belong to this infrastructure.
-  rule {
-    source_labels = ["__name__", "app"]
-    regex         = "container_.+;"
-    action        = "drop"
-  }
-  rule {
-    regex  = "container_label_.+|id|image"
-    action = "labeldrop"
-  }
+  forward_to      = [prometheus.remote_write.local.receiver]
 }
 
 prometheus.remote_write "local" {

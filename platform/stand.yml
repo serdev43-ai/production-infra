@@ -7,6 +7,11 @@ services:
         # On the server these names come from DNS.
         aliases: [demo.localhost, leads.localhost, invoices.localhost, jobs.localhost, support.localhost, grafana.localhost]
 
+  containers:
+    pull_policy: never
+    depends_on:
+      ops-image: { condition: service_completed_successfully }
+
   grafana:
     environment:
       GF_SERVER_ROOT_URL: http://grafana.localhost:${STAND_PORT}

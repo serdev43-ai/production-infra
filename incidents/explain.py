@@ -84,12 +84,32 @@ def ask_claude(incident):
 RULES = [
     (r"no space left on device", ("Закінчилося місце на диску", "df -h, потім docker system df"), ("The disk is full", "df -h, then docker system df")),
     (r"out of memory|oom|cannot allocate memory|memoryerror|heap limit", ("Не вистачило пам'яті", "docker stats --no-stream"), ("Not enough memory", "docker stats --no-stream")),
-    (r"too many clients|too many connections|remaining connection slots", ("Вичерпано підключення до бази даних", "docker logs --tail 100 {app}-data-db-1"), ("The database has no free connections", "docker logs --tail 100 {app}-data-db-1")),
-    (r"password authentication failed|invalid.api.key|unauthorized|authentication_error", ("Неправильний пароль або ключ", "Чи не змінювали файл секретів {app}.env"), ("A wrong password or key", "Was the file of secrets {app}.env changed")),
-    (r"relation .+ does not exist|column .+ does not exist|undefined (table|column)", ("Структура бази не відповідає версії коду", "Чи пройшли міграції останньої версії"), ("The database structure does not match the code", "Did the migrations of the last version finish")),
-    (r"connection refused|could not connect|econnrefused|connection to server|name or service not known|could not translate host", ("Застосунок не може підключитися до іншого сервісу", "docker ps -a: чи працюють контейнери {app}-data"), ("The application cannot reach another service", "docker ps -a: are the containers of {app}-data running")),
-    (r"timed? ?out|etimedout", ("Сервіс, від якого залежить застосунок, відповідає надто довго", "docker stats --no-stream"), ("Something the application depends on is too slow", "docker stats --no-stream")),
-]  # fmt: skip
+    (
+        r"too many clients|too many connections|remaining connection slots",
+        ("Вичерпано підключення до бази даних", "docker logs --tail 100 {app}-data-db-1"),
+        ("The database has no free connections", "docker logs --tail 100 {app}-data-db-1"),
+    ),
+    (
+        r"password authentication failed|invalid.api.key|unauthorized|authentication_error",
+        ("Неправильний пароль або ключ", "Чи не змінювали файл секретів {app}.env"),
+        ("A wrong password or key", "Was the file of secrets {app}.env changed"),
+    ),
+    (
+        r"relation .+ does not exist|column .+ does not exist|undefined (table|column)",
+        ("Структура бази не відповідає версії коду", "Чи пройшли міграції останньої версії"),
+        ("The database structure does not match the code", "Did the migrations of the last version finish"),
+    ),
+    (
+        r"connection refused|could not connect|econnrefused|connection to server|name or service not known|could not translate host",
+        ("Застосунок не може підключитися до іншого сервісу", "docker ps -a: чи працюють контейнери {app}-data"),
+        ("The application cannot reach another service", "docker ps -a: are the containers of {app}-data running"),
+    ),
+    (
+        r"timed? ?out|etimedout",
+        ("Сервіс, від якого залежить застосунок, відповідає надто довго", "docker stats --no-stream"),
+        ("Something the application depends on is too slow", "docker stats --no-stream"),
+    ),
+]
 
 
 def by_rules(incident):

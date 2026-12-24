@@ -9,7 +9,9 @@ alerting:
     - static_configs: [{ targets: ["alertmanager:9093"] }]
 
 scrape_configs:
-  # The server, containers and sites are pushed by Alloy.
+  - job_name: containers
+    static_configs: [{ targets: ["containers:8000"] }]
+  # The server and sites are pushed by Alloy.
   - job_name: platform
     static_configs:
       - targets: ["prometheus:9090", "alertmanager:9093", "loki:3100", "alloy:12345", "grafana:3000", "incidents:8000"]
@@ -20,7 +22,7 @@ scrape_configs:
   - job_name: caddy
     static_configs: [{ targets: ["caddy:9180"] }]
     metric_relabel_configs:
-      # Requests are counted twice, once per handler. One is enough.
+      # Every request is counted by each handler on its way. The outer one is enough.
       - source_labels: [__name__, handler]
-        regex: "caddy_http_.+;(subroute|encode|headers|metrics|static_response|rewrite|authentication)"
+        regex: "caddy_http_.+;(encode|headers|metrics|reverse_proxy|static_response|rewrite|authentication)"
         action: drop

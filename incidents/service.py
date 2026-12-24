@@ -104,7 +104,7 @@ def facts(app):
                 found[title] = f"{float(value['value'][1]):.2f}"
     for title, query in {
         "server memory used, %": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
-        "server disk used, %": 'max(100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}))',
+        "server disk used, %": 'max(100 * (1 - node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/docker"} / node_filesystem_size_bytes{mountpoint=~"/|/var/lib/docker"}))',
         "server load, 5 minutes": "node_load5",
     }.items():
         value = number(query)

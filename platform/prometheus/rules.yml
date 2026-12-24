@@ -2,11 +2,11 @@ groups:
   - name: sites
     rules:
       - record: app:requests:rate2m
-        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="reverse_proxy"}[2m]) * on (host) group_left (app) site_info)
+        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="subroute"}[2m]) * on (host) group_left (app) max by (app, host) (site_info))
       - record: app:errors:rate2m
-        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="reverse_proxy",code=~"5.."}[2m]) * on (host) group_left (app) site_info)
+        expr: sum by (app) (rate(caddy_http_request_duration_seconds_count{handler="subroute",code=~"5.."}[2m]) * on (host) group_left (app) max by (app, host) (site_info))
       - record: app:latency:p95
-        expr: histogram_quantile(0.95, sum by (app, le) (rate(caddy_http_request_duration_seconds_bucket{handler="reverse_proxy"}[5m]) * on (host) group_left (app) site_info))
+        expr: histogram_quantile(0.95, sum by (app, le) (rate(caddy_http_request_duration_seconds_bucket{handler="subroute"}[5m]) * on (host) group_left (app) max by (app, host) (site_info)))
 
       - alert: SiteDown
         expr: max by (app) (probe_success) == 0
@@ -36,29 +36,36 @@ groups:
   - name: containers
     rules:
       # Only parts that must always run. Colours come and go with every release.
-      - alert: ContainerGone
+      - alert: ContainerStopped
         expr: |
-          max by (app, service) (container_last_seen{part=~"jobs|data",service!="setup"} offset 5m)
-          unless max by (app, service) (container_last_seen{part=~"jobs|data",service!="setup"} > time() - 60)
+          max by (app, service) (container_running{part!~"blue|green"}) == 0
+          or max by (app, service) (container_running{part!~"blue|green"} offset 10m) unless max by (app, service) (container_running{part!~"blue|green"})
         for: 1m
         labels: { severity: critical }
         annotations:
-          summary: "{{ $labels.app }}: {{ $labels.service }} зупинився"
+          summary: "{{ $labels.app }}: {{ $labels.service }} не працює"
+      - alert: ContainerUnhealthy
+        expr: min by (app, service) (container_healthy) == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.app }}: {{ $labels.service }} не проходить перевірку"
       - alert: ContainerRestarts
-        expr: max by (app, service) (changes(container_start_time_seconds{service!="setup"}[15m])) > 3
+        expr: max by (app, service, container) (delta(container_restarts[15m])) > 3
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.app }}: {{ $labels.service }} постійно перезапускається"
-      - alert: OutOfMemory
-        expr: sum by (app, service) (increase(container_oom_events_total[10m])) > 0
+      - alert: ContainerMemory
+        expr: max by (app, service) (container_out_of_memory) == 1 or max by (app, service) (container_memory_bytes / container_memory_limit_bytes) > 0.95
+        for: 1m
         labels: { severity: warning }
         annotations:
-          summary: "{{ $labels.app }}: {{ $labels.service }} не вистачило пам'яті"
+          summary: "{{ $labels.app }}: {{ $labels.service }} не вистачає пам'яті"
 
   - name: server
     rules:
       - alert: DiskAlmostFull
-        expr: max(1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) > 0.85
+        expr: max(1 - node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/docker"} / node_filesystem_size_bytes{mountpoint=~"/|/var/lib/docker"}) > 0.85
         for: 5m
         labels: { severity: critical }
         annotations:
@@ -89,11 +96,18 @@ groups:
   - name: monitoring
     rules:
       - alert: MonitoringPartDown
-        expr: up{job=~"platform|caddy"} == 0
+        expr: up{job=~"platform|caddy|containers"} == 0
         for: 2m
         labels: { severity: warning }
         annotations:
-          summary: "Не працює частина моніторингу: {{ $labels.service }}{{ $labels.job }}"
+          summary: "Не працює частина моніторингу: {{ or $labels.service $labels.job }}"
+      # A rule with an error never fires, so silence would look like health.
+      - alert: AlertRulesBroken
+        expr: sum(increase(prometheus_rule_evaluation_failures_total[5m])) > 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Prometheus не може обчислити правила: частина алертів не спрацює"
       # Always fires. When it stops arriving, the outside service raises the alarm.
       - alert: Heartbeat
         expr: vector(1)

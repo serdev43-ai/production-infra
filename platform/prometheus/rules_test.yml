@@ -1,0 +1,88 @@
+rule_files: [rules.yml]
+evaluation_interval: 15s
+
+tests:
+  - name: a site that is down
+    interval: 15s
+    input_series:
+      - series: 'probe_success{app="shop"}'
+        values: "1x4 0x20"
+    alert_rule_test:
+      - { eval_time: 90s, alertname: SiteDown, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels: { app: shop, severity: critical }
+            exp_annotations: { summary: "Сайт shop не відповідає понад хвилину" }
+
+  - name: one tenth of requests fail
+    interval: 15s
+    input_series:
+      # The agent was replaced, for some minutes there are two copies of the same fact.
+      - series: 'site_info{app="shop",host="shop.example.com",instance="old"}'
+        values: "1x10"
+      - series: 'site_info{app="shop",host="shop.example.com",instance="new"}'
+        values: "1x40"
+      - series: 'caddy_http_request_duration_seconds_count{handler="subroute",code="200",host="shop.example.com"}'
+        values: "0+90x40"
+      - series: 'caddy_http_request_duration_seconds_count{handler="subroute",code="502",host="shop.example.com"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_labels: { app: shop, severity: critical }
+            exp_annotations: { summary: "shop: 10% запитів завершуються помилкою" }
+
+  - name: a release replaces colours, a dead worker is noticed
+    interval: 15s
+    input_series:
+      - series: 'container_running{app="shop",part="blue",service="web"}'
+        values: "1x4 0x4 _x40"
+      - series: 'container_running{app="shop",part="jobs",service="worker"}'
+        values: "1x20 0x40"
+      - series: 'container_running{app="shop",part="jobs",service="bot"}'
+        values: "1x60"
+    alert_rule_test:
+      - { eval_time: 4m, alertname: ContainerStopped, exp_alerts: [] }
+      - eval_time: 8m
+        alertname: ContainerStopped
+        exp_alerts:
+          - exp_labels: { app: shop, service: worker, severity: critical }
+            exp_annotations: { summary: "shop: worker не працює" }
+
+  - name: backups
+    interval: 1m
+    input_series:
+      - series: 'backup_last_success_timestamp_seconds{app="old"}'
+        values: "0x2000"
+      - series: 'backup_last_success_timestamp_seconds{app="fresh"}'
+        values: "0+60x2000"
+      - series: 'backup_last_ok{app="fresh"}'
+        values: "1x2000"
+      - series: 'app_deployed_timestamp_seconds{app="never"}'
+        values: "0x2000"
+    alert_rule_test:
+      - { eval_time: 20h, alertname: BackupTooOld, exp_alerts: [] }
+      - { eval_time: 30h, alertname: BackupFailed, exp_alerts: [] }
+      - eval_time: 30h
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: { app: old, severity: critical }
+            exp_annotations: { summary: "old: немає свіжої резервної копії" }
+          - exp_labels: { app: never, severity: critical }
+            exp_annotations: { summary: "never: немає свіжої резервної копії" }
+
+  - name: the disk
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{mountpoint="/"}'
+        values: "100x20"
+      - series: 'node_filesystem_avail_bytes{mountpoint="/"}'
+        values: "10x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: "Диск сервера заповнений на 90%" }

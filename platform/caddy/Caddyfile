@@ -60,7 +60,7 @@
 # Written by "ops deploy".
 import /sites/*.caddy
 # Only in the local stand.
-import stand/{$DOMAIN}.caddy
+import stand/{$DOMAIN}*.caddy
 
 :9180 {
 	metrics
