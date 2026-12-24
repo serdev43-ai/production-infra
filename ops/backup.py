@@ -199,7 +199,7 @@ def restore(app, snapshot, confirmed=False):
         if not confirmed:
             if not sys.stdin.isatty() or input(f"Everything newer will be lost. Type {app.name} to continue: ") != app.name:
                 raise Failure("Nothing was changed")
-        app.data("up", "-d", "--wait", quiet=True)
+        app.start_data()
         state = app.state
         if state["version"]:
             save(app, tag="before-restore")

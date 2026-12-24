@@ -1,0 +1,121 @@
+x-backend: &backend
+  image: ${REGISTRY}/lead-triage-backend:${VERSION}
+  restart: unless-stopped
+  environment:
+    APP_NAME: Lead Triage
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: ${PUBLIC_URL}
+    DEMO_MODE: ${DEMO_MODE:-false}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: info
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_DATABASE: lead_triage
+    DB_USERNAME: lead_triage
+    DB_PASSWORD: ${DB_PASSWORD:?}
+    REDIS_CLIENT: predis
+    REDIS_HOST: redis
+    QUEUE_CONNECTION: redis
+    REDIS_QUEUE_RETRY_AFTER: 200
+    CACHE_STORE: redis
+    SESSION_DRIVER: redis
+    SESSION_SECURE_COOKIE: ${SECURE_COOKIE}
+    LLM_DRIVER: ${LLM_DRIVER:-mock}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_MANAGER_CHAT_ID: ${TELEGRAM_MANAGER_CHAT_ID:-}
+    TELEGRAM_MODE: polling
+    MANAGER_LOCALE: ${MANAGER_LOCALE:-uk}
+    MANAGER_TIMEZONE: ${MANAGER_TIMEZONE:-Europe/Kyiv}
+    SNOOZE_MINUTES: ${SNOOZE_MINUTES:-60}
+    IMAP_HOST: ${IMAP_HOST:-greenmail}
+    IMAP_PORT: ${IMAP_PORT:-3143}
+    IMAP_ENCRYPTION: ${IMAP_ENCRYPTION:-}
+    IMAP_USERNAME: ${IMAP_USERNAME:-leads@example.test}
+    IMAP_PASSWORD: ${IMAP_PASSWORD:-demo}
+    MAIL_MAILER: smtp
+    MAIL_HOST: ${SMTP_HOST:-greenmail}
+    MAIL_PORT: ${SMTP_PORT:-3025}
+    MAIL_USERNAME: ${SMTP_USERNAME:-leads@example.test}
+    MAIL_PASSWORD: ${SMTP_PASSWORD:-demo}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-leads@example.test}
+    MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Northwind Studio}
+  volumes: ["app-state:/state"]
+  networks: [data]
+  mem_limit: 256m
+
+services:
+  setup:
+    <<: *backend
+    profiles: [setup]
+    restart: "no"
+    command: php artisan app:setup
+
+  # Knows only the server of its own colour: they share a network that belongs to this colour.
+  web:
+    image: ${REGISTRY}/lead-triage-web:${VERSION}
+    profiles: [web]
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY: 172.30.250.0/24
+    networks:
+      default:
+      edge:
+        aliases: ["${UPSTREAM}"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/up"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  app:
+    <<: *backend
+    profiles: [web]
+    networks: [default, data]
+
+  worker:
+    <<: *backend
+    profiles: [jobs]
+    user: www-data
+    command: php artisan queue:work redis --tries=5 --timeout=150 --max-time=3600
+    # A request that is being read by the model is finished before the stop.
+    stop_grace_period: 160s
+
+  scheduler:
+    <<: *backend
+    profiles: [jobs]
+    user: www-data
+    command: php artisan schedule:work
+
+  telegram:
+    <<: *backend
+    profiles: [jobs]
+    user: www-data
+    command: php artisan telegram:poll
+    stop_grace_period: 40s
+
+  mail:
+    <<: *backend
+    profiles: [jobs]
+    user: www-data
+    command: php artisan mail:poll
+
+volumes:
+  app-state:
+    name: lead-triage-data_app-state
+    external: true
+
+networks:
+  # Databases. Both colours and the jobs see it, the web server does not.
+  data:
+    name: lead-triage-data
+    external: true
+  # Caddy.
+  edge:
+    name: edge
+    external: true

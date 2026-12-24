@@ -1,0 +1,7 @@
+subdomain = "support"
+health = "/api/health"
+
+[[databases]]
+service = "db"
+user = "support"
+names = ["support"]

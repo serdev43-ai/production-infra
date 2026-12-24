@@ -1,0 +1,9 @@
+subdomain = "leads"
+health = "/up"
+# The key that encrypts sessions.
+volumes = ["app-state"]
+
+[[databases]]
+service = "db"
+user = "lead_triage"
+names = ["lead_triage"]

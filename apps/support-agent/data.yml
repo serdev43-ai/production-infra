@@ -1,0 +1,24 @@
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: support
+      POSTGRES_USER: support
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      # -h: during the first start the server answers only on the local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U support -d support"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db:
+
+networks:
+  data:
+    name: support-agent-data

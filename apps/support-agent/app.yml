@@ -1,0 +1,67 @@
+x-server: &server
+  image: ${REGISTRY}/support-agent-server:${VERSION}
+  restart: unless-stopped
+  init: true
+  environment: &env
+    DATABASE_URL: postgresql://support:${DB_PASSWORD:?}@db:5432/support
+    PUBLIC_URL: ${PUBLIC_URL}
+    OPERATOR_EMAIL: ${OPERATOR_EMAIL:?}
+    OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:?}
+    SESSION_SECURE_COOKIE: ${SECURE_COOKIE}
+    DEMO_MODE: ${DEMO_MODE:-false}
+    LLM_DRIVER: ${LLM_DRIVER:-mock}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+    LLM_DAILY_TOKENS: ${LLM_DAILY_TOKENS:-2000000}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    WIDGET_ORIGINS: ${WIDGET_ORIGINS:-}
+    KB_IMPORT_HOSTS: ${KB_IMPORT_HOSTS:-}
+  networks: [data]
+  mem_limit: 768m
+
+services:
+  setup:
+    <<: *server
+    profiles: [setup]
+    restart: "no"
+    command: node src/setup.ts
+
+  # Knows only the server of its own colour: they share a network that belongs to this colour.
+  web:
+    image: ${REGISTRY}/support-agent-web:${VERSION}
+    profiles: [web]
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY: 172.30.250.0/24
+    networks:
+      default:
+      edge:
+        aliases: ["${UPSTREAM}"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *server
+    profiles: [web]
+    environment: { <<: *env, ROLE: web }
+    networks: [default, data]
+
+  # Answers questions from the queue and talks to Telegram. Two copies would answer twice.
+  worker:
+    <<: *server
+    profiles: [jobs]
+    environment: { <<: *env, ROLE: worker }
+
+networks:
+  # Databases. Both colours and the jobs see it, the web server does not.
+  data:
+    name: support-agent-data
+    external: true
+  # Caddy.
+  edge:
+    name: edge
+    external: true

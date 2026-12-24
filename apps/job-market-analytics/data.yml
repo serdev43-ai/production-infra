@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: jobs
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["db:/var/lib/postgresql/data"]
+    configs:
+      - source: databases
+        target: /docker-entrypoint-initdb.d/create-databases.sql
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      # -h: during the first start the server answers only on the local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U jobs -d live"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+configs:
+  # "demo" is created by the image itself. Real postings live apart from the fictional ones.
+  databases:
+    content: create database live;
+
+volumes:
+  db:
+
+networks:
+  data:
+    name: job-market-analytics-data

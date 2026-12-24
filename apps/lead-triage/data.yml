@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lead_triage
+      POSTGRES_USER: lead_triage
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      # -h: during the first start the server answers only on the local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lead_triage -d lead_triage"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # The queue: unprocessed requests must survive a restart.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: ["redis:/data"]
+    networks: [data]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Test mailbox for the demo mode. With a real mailbox in the settings nobody uses it.
+  greenmail:
+    image: greenmail/standalone:2.1.18
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: -Xmx96m -Djava.net.preferIPv4Stack=true
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=leads:demo@example.test
+        -Dgreenmail.users.login=email
+    networks: [data]
+    mem_limit: 256m
+
+volumes:
+  db:
+  redis:
+
+networks:
+  data:
+    name: lead-triage-data

@@ -1,0 +1,115 @@
+x-pipeline: &pipeline
+  image: ${REGISTRY}/job-market-pipeline:${VERSION}
+  restart: unless-stopped
+  environment:
+    DATA_MODE: ${DATA_MODE:-demo}
+    WAREHOUSE: postgres
+    POSTGRES_HOST: db
+    POSTGRES_PORT: 5432
+    POSTGRES_USER: jobs
+    POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    LLM_DRIVER: ${LLM_DRIVER:-mock}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+    AI_MAX_POSTINGS: ${AI_MAX_POSTINGS:-200}
+    FIRST_LOAD_DAYS: ${FIRST_LOAD_DAYS:-7}
+    MAX_PAGES: ${MAX_PAGES:-25}
+    REFRESH_CRON: ${REFRESH_CRON:-0 6 * * *}
+    TIMEZONE: ${TIMEZONE:-Europe/Kyiv}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    DAGSTER_URL: ${SCHEME}://pipeline.${DOMAIN}
+  configs:
+    - source: dagster
+      target: /dagster/dagster.yaml
+      mode: 0444
+  volumes:
+    - data:/data
+    - published:/published
+    - dagster:/dagster
+  networks: [data]
+  mem_limit: 768m
+
+services:
+  # The first run of the whole process, so that the dashboard is not empty.
+  setup:
+    <<: *pipeline
+    profiles: [setup]
+    restart: "no"
+    command: python -m jobmarket.setup
+
+  # Knows only the server of its own colour: they share a network that belongs to this colour.
+  web:
+    image: ${REGISTRY}/job-market-web:${VERSION}
+    profiles: [web]
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY: 172.30.250.0/24
+    networks:
+      default:
+      edge:
+        aliases: ["${UPSTREAM}"]
+    volumes: ["published:/published:ro"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/data/dashboard.json"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  dagster:
+    <<: *pipeline
+    profiles: [jobs]
+    command: dagster-webserver -h 0.0.0.0 -p 3000 -m jobmarket.definitions
+    networks:
+      data:
+      edge:
+        aliases: [job-market-dagster]
+    mem_limit: 512m
+
+  scheduler:
+    <<: *pipeline
+    profiles: [jobs]
+    command: dagster-daemon run -m jobmarket.definitions
+
+configs:
+  dagster:
+    content: |
+      telemetry:
+        enabled: false
+      # DuckDB allows a single writer, so runs go one after another.
+      concurrency:
+        runs:
+          max_concurrent_runs: 1
+      # A run that hangs is stopped and reported like any other failure.
+      run_monitoring:
+        enabled: true
+        max_runtime_seconds: 3600
+      retention:
+        sensor:
+          purge_after_days: 7
+
+      # No sign-up window on the first visit.
+      nux:
+        enabled: false
+
+volumes:
+  data:
+    name: job-market-analytics-data_data
+    external: true
+  published:
+    name: job-market-analytics-data_published
+    external: true
+  dagster:
+    name: job-market-analytics-data_dagster
+    external: true
+
+networks:
+  # Databases. Both colours and the jobs see it, the web server does not.
+  data:
+    name: job-market-analytics-data
+    external: true
+  # Caddy.
+  edge:
+    name: edge
+    external: true

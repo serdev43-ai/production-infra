@@ -96,23 +96,38 @@ class App:
     def data(self, *args, **options):
         return self.compose("data", *args, file="data.yml", **options)
 
+    def start_data(self):
+        for volume in [*self.config.get("volumes", []), *self.config.get("rebuilt_volumes", [])]:
+            run("docker", "volume", "create", f"{self.name}-data_{volume}", quiet=True)
+        self.data("up", "-d", "--wait", quiet=True)
+
     def upstream(self, color):
         return f"{self.name}-{color}"
 
     # --- proxy ---------------------------------------------------------------
     def route(self, color):
-        """Sends the traffic to this colour. Caddy finishes open requests with the old configuration."""
+        """Sends new requests to this colour. Caddy reads the name from the file on every request.
+
+        A reload would do as well, but it closes the connections that were accepted in the same millisecond.
+        So Caddy is reloaded only when the description of the site changes, not on every release.
+        """
         path = SITES / f"{self.name}.caddy"
+        target = SITES / f"{self.name}.upstream"
         before = path.read_text() if path.exists() else None
-        write(path, site(self, color))
-        try:
-            run("docker", "exec", "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", quiet=True)
-        except Failure:
-            if before is None:
-                path.unlink()
-            else:
-                write(path, before)
-            raise
+        if not target.exists():
+            write(target, self.upstream(color))
+        if before != site(self):
+            write(path, site(self))
+            try:
+                run("docker", "exec", "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", quiet=True)
+            except Failure:
+                if before is None:
+                    path.unlink()
+                    target.unlink()
+                else:
+                    write(path, before)
+                raise
+        write(target, self.upstream(color))
 
     def wait_until_healthy(self, color, seconds=60):
         """Asks the new copy the way Caddy will ask it: over the network, not from inside the container."""
@@ -142,14 +157,14 @@ def write(path, text):
     temporary.replace(path)
 
 
-def site(app, color):
+def site(app):
     def block(subdomain, target, protected):
         lines = [f"{SCHEME}://{subdomain}.{DOMAIN} {{", "\timport common"]
         if protected:
             lines.append("\timport protected")
         return "\n".join([*lines, f"\treverse_proxy {target} {{", "\t\timport upstream", "\t}", "}"])
 
-    blocks = [block(app.config["subdomain"], f"{app.upstream(color)}:{app.port}", False)]
+    blocks = [block(app.config["subdomain"], f"{{file./sites/{app.name}.upstream}}:{app.port}", False)]
     for extra in app.config.get("internal_sites", []):
         blocks.append(block(extra["subdomain"], extra["target"], True))
     return "\n".join(blocks) + "\n"
@@ -186,7 +201,7 @@ def deploy(app, version, rollback=False):
 
     if REGISTRY != "local":
         app.compose(new, "--profile", "*", "pull", "--quiet", version=version, color=new)
-    app.data("up", "-d", "--wait", quiet=True)
+    app.start_data()
     if not rollback:
         if old and app.config.get("databases"):
             import backup

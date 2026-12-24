@@ -1,0 +1,14 @@
+subdomain = "jobs"
+health = "/data/dashboard.json"
+# Files of the dashboard and the history of runs. They are rebuilt by the pipeline, so there is no backup.
+rebuilt_volumes = ["data", "published", "dagster"]
+
+[[databases]]
+service = "db"
+user = "jobs"
+names = ["demo", "live"]
+
+# Dagster has no login of its own, so Caddy asks for a password.
+[[internal_sites]]
+subdomain = "pipeline"
+target = "job-market-dagster:3000"

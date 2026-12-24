@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: invoices
+      POSTGRES_USER: invoices
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      # -h: during the first start the server answers only on the local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U invoices -d invoices"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Test mailbox for the demo mode. With a real mailbox in the settings nobody uses it.
+  greenmail:
+    image: greenmail/standalone:2.1.18
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: -Xmx96m -Djava.net.preferIPv4Stack=true
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=invoices:demo@example.test
+        -Dgreenmail.users.login=email
+    networks: [data]
+    mem_limit: 256m
+
+volumes:
+  db:
+
+networks:
+  data:
+    name: invoice-processing-data

@@ -56,18 +56,19 @@ def test_the_order_of_a_release(server):
         "backup before-deploy",
         "demo-jobs 2 run --rm -T setup",
         "demo-green 2 --profile web up",
-        "caddy reload",
         "demo-jobs 2 --profile jobs up",
         "demo-blue none --profile web down",
     ]
     places = [position(server.calls, step) for step in steps]
     assert places == sorted(places)
-    assert "demo-green:8000" in (server.path / "SITES/demo.caddy").read_text()
+    assert (server.path / "SITES/demo.upstream").read_text() == "demo-green"
+    # A reload can drop a connection, so a usual release does not need it.
+    assert not any("reload" in call for call in server.calls)
     assert app.state["version"] == "2" and app.state["history"][0]["version"] == "1"
     assert 'version="2"' in (server.path / "METRICS/deploys.prom").read_text()
 
 
-@pytest.mark.parametrize("problem", ["demo-green 2 --profile web up", "health", "caddy reload", "setup"])
+@pytest.mark.parametrize("problem", ["demo-green 2 --profile web up", "health", "setup"])
 def test_a_bad_release_changes_nothing_for_visitors(server, problem):
     app = ops.App("demo")
     ops.deploy(app, "1")
@@ -76,12 +77,19 @@ def test_a_bad_release_changes_nothing_for_visitors(server, problem):
     with pytest.raises(ops.Failure):
         ops.deploy(app, "2")
     assert app.state["version"] == "1"
-    assert "demo-blue:8000" in (server.path / "SITES/demo.caddy").read_text()
+    assert (server.path / "SITES/demo.upstream").read_text() == "demo-blue"
     assert not any("demo-blue" in call and "down" in call for call in server.calls)
     # The next good release still works.
     server.broken.clear()
     ops.deploy(app, "3")
     assert app.state["version"] == "3"
+
+
+def test_a_site_that_caddy_does_not_accept_leaves_no_traces(server):
+    server.broken.append("caddy reload")
+    with pytest.raises(ops.Failure):
+        ops.deploy(ops.App("demo"), "1")
+    assert list((server.path / "SITES").iterdir()) == []
 
 
 def test_rollback_goes_back_and_forth_without_migrations(server):

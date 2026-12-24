@@ -1,0 +1,88 @@
+x-backend: &backend
+  image: ${REGISTRY}/invoice-processing-backend:${VERSION}
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgresql+psycopg://invoices:${DB_PASSWORD:?}@db:5432/invoices
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    SESSION_SECURE_COOKIE: ${SECURE_COOKIE}
+    DEMO_MODE: ${DEMO_MODE:-false}
+    LLM_DRIVER: ${LLM_DRIVER:-mock}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+    REVIEW_THRESHOLD: ${REVIEW_THRESHOLD:-0.9}
+    IMAP_HOST: ${IMAP_HOST:-greenmail}
+    IMAP_PORT: ${IMAP_PORT:-3143}
+    IMAP_SSL: ${IMAP_SSL:-false}
+    IMAP_USERNAME: ${IMAP_USERNAME:-invoices@example.test}
+    IMAP_PASSWORD: ${IMAP_PASSWORD:-demo}
+    GOOGLE_SHEET_ID: ${GOOGLE_SHEET_ID:-}
+  # The key of the Google account arrives as a file inside the container, it is not written to the disk of the server.
+  configs:
+    - source: google
+      target: /secrets/google.json
+      uid: "1000"
+      mode: 0400
+  volumes: ["files:/data"]
+  networks: [data]
+  mem_limit: 512m
+
+services:
+  setup:
+    <<: *backend
+    profiles: [setup]
+    restart: "no"
+    command: python -m app.setup
+
+  # Knows only the server of its own colour: they share a network that belongs to this colour.
+  web:
+    image: ${REGISTRY}/invoice-processing-web:${VERSION}
+    profiles: [web]
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY: 172.30.250.0/24
+    networks:
+      default:
+      edge:
+        aliases: ["${UPSTREAM}"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *backend
+    profiles: [web]
+    networks: [default, data]
+
+  worker:
+    <<: *backend
+    profiles: [jobs]
+    command: python -m app.worker
+    mem_limit: 768m
+
+  mail:
+    <<: *backend
+    profiles: [jobs]
+    command: python -m app.mailer
+
+configs:
+  google:
+    content: ${GOOGLE_CREDENTIALS_JSON:-{}}
+
+volumes:
+  files:
+    name: invoice-processing-data_files
+    external: true
+
+networks:
+  # Databases. Both colours and the jobs see it, the web server does not.
+  data:
+    name: invoice-processing-data
+    external: true
+  # Caddy.
+  edge:
+    name: edge
+    external: true

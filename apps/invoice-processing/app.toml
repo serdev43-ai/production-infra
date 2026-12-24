@@ -1,0 +1,9 @@
+subdomain = "invoices"
+health = "/api/health"
+# Original documents.
+volumes = ["files"]
+
+[[databases]]
+service = "db"
+user = "invoices"
+names = ["invoices"]
