@@ -6,7 +6,7 @@ import re
 
 LANGUAGE = os.environ.get("LANGUAGE", "uk")
 DRIVER = os.environ.get("LLM_DRIVER", "mock")
-MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-6")
+MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
 SYSTEM = f"""You help the person on duty for a small server with several web applications in Docker containers.
 The user message is a JSON record of one incident: alerts, numbers and the last log lines of the application.
