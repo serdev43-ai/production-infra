@@ -1,5 +1,7 @@
 # Production Infra
 
+[![CI](https://github.com/serdev43-ai/production-infra/actions/workflows/ci.yml/badge.svg)](https://github.com/serdev43-ai/production-infra/actions/workflows/ci.yml)
+
 [English](README.md)
 
 Один сервер, на якому чотири проєкти автоматизації працюють так, як у справжній компанії: HTTPS, оновлення без простою, відкат однією командою, моніторинг, алерти з поясненням від LLM і резервні копії, які доведено відновлюються. Усе описано кодом: Terraform, Ansible, Docker Compose, GitHub Actions.

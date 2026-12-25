@@ -1,5 +1,7 @@
 # Production Infra
 
+[![CI](https://github.com/serdev43-ai/production-infra/actions/workflows/ci.yml/badge.svg)](https://github.com/serdev43-ai/production-infra/actions/workflows/ci.yml)
+
 [Українською](README.uk.md)
 
 One server that runs four automation projects the way a real company would: HTTPS, releases without downtime, rollback with one command, monitoring, alerts explained by an LLM, and backups that are proven to restore. Everything is code: Terraform, Ansible, Docker Compose, GitHub Actions.
