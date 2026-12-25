@@ -9,7 +9,7 @@ x-backend: &backend
     DEMO_MODE: ${DEMO_MODE:-false}
     LLM_DRIVER: ${LLM_DRIVER:-mock}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+    ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
     REVIEW_THRESHOLD: ${REVIEW_THRESHOLD:-0.9}
     IMAP_HOST: ${IMAP_HOST:-greenmail}
     IMAP_PORT: ${IMAP_PORT:-3143}
